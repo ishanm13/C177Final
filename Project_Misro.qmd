@@ -1,0 +1,176 @@
+---
+title: "Did the medium ground finch (Geospiza fortis) and the cactus finch (G. scandens) have different beaks in 2012 than in 1975?"
+author: "Ishan Misro"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: show
+bibliography: references.bib
+---
+
+```{r}
+#| label: setup
+#| message: false
+library(tidyverse)
+library(tictoc)
+```
+
+::: {.callout-note}
+## My question
+
+Route (menu, reproduce, or my own; for the menu, which question): Menu -> Darwin's finches
+
+Question, in one sentence: Did the mean beak length of G fortis and the G scandens change by a significant degree between 1975 and 2012?
+
+Prediction, written before any analysis, with a number if you can: I think both the mean G fortis and the G scandens beak lengths will be shorter by a statistically significant degree in 2012 compared to 1975 because of competition for resources like food and habitat, increased populations of other species, enviornmental factors like drought, and adaptations to these altered conditions. 
+
+GitHub repository link: https://github.com/ishanm13/C177Final
+:::
+
+# Question
+
+A biologist would want to know the answer of whether or not the mean beak length of G fortis and the G scandens changed by a significant degree between 1975 and 2012 because it would provide insights on natural selection and Darwinism. Knowing beak length will signal toward changed diets, effect of competitors on the island, and the effect of natural events like droughts on natural populations like finches. Grant and Grant in 2006 saw that large ground finch competition was beneficial for G fortis to have smaller beaks [@grant2006]. 
+This prompts an extension question for how G fortis and G scandens mean beak length changes between 1975 and 2012 as the data for this study comes from Peter and Rosemary Grant's study of Darwin's finches on the Galapagos' Daphne Major [@grant2013data; @grant2014]. The dataset has beak lengths and depths in mm of both G fortis and G scandens in 1975 and 2012. One row in the set is a single band of a bird, with a year, species, beak length (mm), and beak depth (mm), but I only use beak length (mm) and the corresponding year and species differences for this study. 
+
+
+# Data
+
+```{r}
+#| label: data
+# Example for the hurricane lizards; use your own file name(s):
+# lizards <- read_csv("data/lizards.csv")
+
+beaks1975 <- read_csv("data/finch_beaks_1975.csv") %>%
+  rename(length_mm = `Beak length, mm`, depth_mm  = `Beak depth, mm`) %>%
+  mutate(year = 1975)
+
+beaks2012 <- read_csv("data/finch_beaks_2012.csv") %>%
+  rename(length_mm = blength, depth_mm  = bdepth) %>%
+  mutate(year = 2012)
+
+finches <- bind_rows(beaks1975, beaks2012) %>%
+  filter(species != "unknown") %>%
+  group_by(year, species, band) %>%
+  summarise(length_mm = mean(length_mm), depth_mm  = mean(depth_mm), .groups = "drop")
+
+colSums(is.na(finches))
+count(finches, year, species)
+```
+For the data, I imported all the data and renamed the columns to be consistent and uniform, and then combined the tables with bind_rows(). I removed the unknown species bird and checked for missing values, seeing if any didn't fit 'scandens' or 'fortis'; no rows were dopped due to missing values after looking. I grouped the data by year, band, and species, so each bird was one observation for a given year because some birds appeared twice. That was my data cleaning and all data was uniform and could be tested on after this. 
+
+```{r}
+#| label: fig-data
+#| fig-cap: "fortis and scandens beak length in 1975 vs. 2012 on Daphne Major. The boxes show middle 50% of birds, dots are outliers, and center line is median. Data source: Grant and Grant"
+
+ggplot(finches, aes(x = factor(year), y = length_mm, fill = factor(year))) + geom_boxplot(show.legend = FALSE) + facet_wrap(~ species) + scale_fill_manual(values = c("1975" = "#0072B2", "2012" = "#D55E00")) + labs(title = "Both species' beaks shortened from 1975 to 2012 to different degrees", x = "Year", y = "Beak length (mm)") + theme_minimal()
+```
+Scandens beak length (mm) decreased from 1975 to 2012 much more than fortis beak length did from 1975 to 2012 (@fig-data).
+
+# Measurement
+
+Why this number: I used measure() here to find the difference in mean/average beak length (mm) from 1975 to 2012 for the species, to see if they got longer or shorter over the years, where a positive number would signal longer beaks and a negative number would signl shorter beaks. I then will use the means to compare shuffled worlds single value means rather than all the data provided in the dataset. 
+
+```{r}
+#| label: measure
+measure <- function(df) 
+{ 
+  mean(df$length_mm[df$year == 2012]) - mean(df$length_mm[df$year == 1975])
+}
+#The input is birds of each species using year and length_mm
+# The output is the mean beak length in 2012 minus the mean in 1975
+```
+
+My hand check (how I got the expected value and how it compares with my function's output):
+The hand check is at follows for the first 3 row of scandens. For 1975, I sampled bands 302, 304, and 306, the corresponding beak length_mm are 13.9, 14.0, and 12.9. The average beak length for these three 1975 points would be (13.9+14.0+12.9)/3=13.6. For 2012, I sampled bands 19026, 19028, and 19029, the corresponding beak length_mm are 14.3, 12.5, and 13.7. The average beak length for these three 2012 points would be (14.3+12.5+13.7)/3=13.5. The difffeerence between the two means between 1975 and 2012 would be 13.5-13.6=-0.1. Since the difference is negative, the mean beak length got shorter for this subsect of scandens from 1975 to 2012. The function also returned -0.1, signaling that the hand check was correct and the function subtracted the right means and yeilded the right difference.
+
+```{r}
+#| label: measure-check
+hand_check <- finches %>%
+  filter(species == "scandens") %>%
+  group_by(year) %>%
+  slice_head(n = 3) %>%
+  ungroup()
+hand_check
+measure(hand_check)
+```
+
+```{r}
+#| label: observed
+observed <- finches %>%
+  group_by(species) %>%
+  nest() %>%
+  ungroup() %>%
+  mutate(observed = map_vec(data, measure))
+observed
+```
+groups into species then runs measure() for a single difference in beak length per species.
+Results show that fortis beak length decreased by 0.0455 mm and scandens beak length decreased by 0.6999 mm from 1975 to 2012. Scandens had much more significant decrease than fortis over the given time interval. 
+
+# Possible worlds
+
+How I build my worlds, and why: For each species I randomize associated years and keep beak length, as a method of shuffling to see whether chance alone can produce the changed beak lengths as seen above with the original dataset, analyzing this statistic with a p-value. Dissociating beak length and year shows what happens when beaks don't change, and shuffling within species makes sense because we are analyzing each species independently over a timeframe, so birds on each row are independently shuffled within each species type. 
+
+```{r}
+#| label: worlds
+make_world <- function(df) 
+{
+  df %>% mutate(year = sample(year))
+}
+set.seed(26)
+tic()
+worlds <- observed %>%
+  expand_grid(randomization = 1:1000) %>%
+  mutate(world = map(data, make_world)) %>%
+  mutate(simulated = map_vec(world, measure))
+toc()
+
+# The input is the birds of a species.
+# The output is the birds of a species with year labels shuffled randomly with no association between year and beak length
+```
+The total time for world making was about 0.457 seconds.
+
+```{r}
+#| label: one-world
+original_scandens <- finches %>% filter(species == "scandens")
+shuffled_scandens <- make_world(original_scandens)
+
+head(original_scandens)
+head(shuffled_scandens)
+count(original_scandens, year)
+count(shuffled_scandens, year)
+measure(original_scandens)
+measure(shuffled_scandens)
+```
+This shuffled world, when I ran it, just reassigns the the year labels and retains the number of birds from 1975 and 2012, respectively. Also, the difference was a lot different, as it was -0.1448013 compared to the original labels producing a difference of -0.6998959. Comparatively, make_world() does its job by switch year labels without anything else, producing a different tested difference post-randomization.
+
+```{r}
+#| label: fig-worlds
+#| fig-cap: "Differences in mean beak length from 1975 to 2012 on 1,000 shuffled worlds per species with randomized years. The orange line is observed difference relative to the distribution. Data source: Grant and Grant."
+
+ggplot(worlds, aes(x = simulated)) + geom_histogram(bins = 30) + geom_vline(data = observed, aes(xintercept = observed), color = "#D55E00", linewidth = 1) + facet_wrap(~ species) + labs(title = "Chance could produce the fortis change, but\nnone of the shuffled worlds produces the scandens change", x = "Difference in mean beak length from 1975 to 2012 (mm)", y = "Amount of shuffled worlds") + theme_minimal()
+```
+
+# Answer
+
+```{r}
+#| label: tbl-worlds
+#| tbl-cap: "Observed change in mean beak length (mm) from 1975 to 2012 compared to 1,000 shuffled worlds per species with randomized years. The p-value is the proportion of shuffled worlds that changed (either way) at least as much as the real data"
+results <- worlds %>%
+  group_by(species) %>%
+  summarise(observed = mean(observed), n_worlds = n(), as_high  = sum(abs(simulated) >= abs(observed))) %>%
+  mutate(p_value = (as_high + 1) / (n_worlds + 1))
+knitr::kable(results, digits = 3)
+```
+All in all, fortis beaks were shorter by 0.045 mm from 1975 to 2012 (@fig-data; @fig-worlds) and 528/1000 of the shuffled worlds offered a change either way of that scale as p = 0.528, meaning that fortis change was not statisticially significant and can be explained by chance alone (@tbl-worlds). On the other hand, scandens beaks were shorter by 0.700 mm from 1975 to 2012 (@fig-worlds) and 0/1000 offered a change either way of that scale as p was approximately 0.001, meaning that scandens change over this time interval was statistically significant and is likely not due to chance (@tbl-worlds). 
+My interpretation is that scandens beak did actually change and become shorter from 1975 to 2012 not due to chance, while fortis beaks didn't change as much and the slight change seen in this dataset could by due to chance. There isn't statistically significant evidence that fortis beak length changed over this time period, so it doesn't fully align with my prediction of both of the species decreasing in beak length from 1975 to 2012 due to competition for resources like food and habitat, increased populations of other species, and enviornmental factors like drought; only scandens had statistically significant evidence that it decreased in beak length from 1975 to 2012 (@fig-worlds). A limitation is that I only looked at data from these two years, and some birds may have came to the island and not been part of the original 1975 population, or there may have been an odd event that happened on Daphne Major that caused beak differences or a skewed split of birds sampled in a given year. Collecting more data or across more years would've given a more comprehensive understanding of beak length (mm) change over time in the Galapagos. A next step would be to look at beak depth (mm) to see if beaks may have changed dimensionally in another direction that isn't length as length and depth may not be dependent on each other and I have the data to perform this test. 
+
+# Code authorship
+
+All code in this report is my own. I did not use AI for any part of this project. <!-- Name anyone who helped. -->
+
+# References
+
+::: {#refs}
+:::
